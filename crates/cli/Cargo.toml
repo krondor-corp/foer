@@ -1,0 +1,25 @@
+[package]
+name = "foer-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Command-line client for foer: sync a local folder, call any procedure"
+
+[[bin]]
+name = "foer"
+path = "src/main.rs"
+
+[dependencies]
+foer-api = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+clap = { version = "4", features = ["derive", "env"] }
+toml = "0.8"
+walkdir = "2"
+chrono = { workspace = true }
+pulldown-cmark = { version = "0.13", default-features = false }
+mime_guess = "2"
