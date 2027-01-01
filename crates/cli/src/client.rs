@@ -23,6 +23,11 @@ impl Client {
         })
     }
 
+    /// The server this client talks to, without a trailing slash.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
     /// Calls a method by name with raw JSON params.
     pub fn call_raw(&self, method: &str, params: Value) -> Result<Value> {
         let response = self

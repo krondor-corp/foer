@@ -64,10 +64,17 @@ The dev API key is `foer_sk_dev_local_only`. For a folder of your own:
 
 ```bash
 cargo install --path crates/cli   # or the released binary: see "Install" below
-foer init --url http://localhost:45050 --key foer_sk_dev_local_only
+foer auth login --url http://localhost:45050 --key foer_sk_dev_local_only
+foer init
 foer sync
 foer publish blog/hello-world.blog.md
 ```
+
+`foer auth login` is once per machine: the server and key are kept in
+`~/.config/foer/config.toml` (or `$FOER_HOME`), and every folder on the
+machine syncs with that server. A folder holds no key. A debug build keeps
+its login apart, in `~/.config/foer/debug`, so the one `make dev` makes for
+the local server never replaces a real one.
 
 `foer watch` syncs as you save. `foer methods` lists every procedure the
 server has and `foer call <method> '<json>'` calls one.

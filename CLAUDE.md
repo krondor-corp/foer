@@ -31,7 +31,9 @@ crates/app   server. Subject modules own models + SQL + rules; `server/` is the 
   assets.rs    asset paths → blobs by sha256 + image variants     jobs.rs   the one apalis queue and its handlers
   server/procedures/   one `impl Procedure for <Input>` per method, grouped by subject; `registry()` lists them
   server/rpc.rs        the transport over the registry    server/public/  unauthenticated routes
-crates/cli   `foer`: init, sync, watch, publish, render, search, call, and `mcp` (stdio MCP server, mcp.rs)
+crates/cli   `foer`: auth, init, sync, watch, publish, render, search, call, and `mcp` (stdio MCP server, mcp.rs)
+  context/     the machine's home (`$FOER_HOME`, else `~/.config/foer`, `debug/` under it for a debug build) and
+               the one login kept there; `Context::build()` is what a command that talks to the server gets
 ```
 
 ## Rules
@@ -40,6 +42,8 @@ crates/cli   `foer`: init, sync, watch, publish, render, search, call, and `mcp`
   in `registry()`. It is then on `/rpc` and `foer call` with a schema. No bespoke endpoints.
 - Method descriptions and field doc comments are the API's documentation (`rpc.discover`). Write them for a
   reader who has nothing else.
+- One login per machine (`foer auth login`), in the home's `config.toml`. A folder holds no server address or
+  key, only `.foer/state.json`, which names the server it was synced with; sync refuses any other.
 - MCP is stdio only, in the CLI (`foer mcp`), and has no read or edit tools: an agent edits files in the
   folder. There is no `/mcp` endpoint and no block-level editing on the server.
 - `foer sync` takes only `*.blog.md` files and the files they reference (`references()` in the CLI's sync.rs).

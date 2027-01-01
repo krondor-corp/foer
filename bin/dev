@@ -28,10 +28,13 @@ seed_and_watch() {
     if curl -sf "${PUBLIC_URL}/healthz" >/dev/null 2>&1; then break; fi
     sleep 0.5
   done
+  # A debug build keeps its login apart from an installed foer's
+  # (~/.config/foer/debug), so this never touches a real one.
+  "$bin_dir/foer" auth login --url "$PUBLIC_URL" --key "$BOOTSTRAP_API_KEY" >/dev/null
   if [ ! -e "$seeded" ]; then
     mkdir -p .dev
     [ -d "$folder" ] || cp -R examples/blog "$folder"
-    foer init --bare --url "$PUBLIC_URL" --key "$BOOTSTRAP_API_KEY" >/dev/null
+    foer init --bare >/dev/null
     foer sync
     (cd "$folder" && find blog -name '*.blog.md' | sort) | while read -r post; do
       foer publish "$post"

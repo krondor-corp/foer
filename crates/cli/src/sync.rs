@@ -36,7 +36,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use foer_api::assets::{LinkAsset, MoveAsset, RemoveAsset};
 use foer_api::files::{GetManifest, MoveFile, ReadFile, RemoveFile, WriteFile};
 use foer_api::paths;
@@ -52,6 +52,10 @@ const IGNORE_FILE: &str = ".foerignore";
 /// What both sides agreed on at the last sync, by path.
 #[derive(Default, Serialize, Deserialize)]
 pub struct State {
+    /// The server these files were last synced with. The state says
+    /// nothing about any other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     pub files: BTreeMap<String, Entry>,
 }
 
@@ -650,7 +654,17 @@ fn order(path: &str) -> u8 {
 /// One pass. The state file is saved even when some files failed, so the
 /// ones that worked are not redone.
 pub fn run(client: &Client, root: &Path, prefer: Option<Prefer>) -> Result<Report> {
-    let state = State::load(root)?;
+    let mut state = State::load(root)?;
+    // Against another server every post here would look deleted there,
+    // and be removed from this folder.
+    match &state.server {
+        Some(server) if server != client.url() => bail!(
+            "this folder was last synced with {server}, and you are logged in to {}.\n\
+             Log in to {server} again, or delete `.foer/state.json` to start this folder over on the new server.",
+            client.url()
+        ),
+        _ => state.server = Some(client.url().to_string()),
+    }
     let mut local = scan(root)?;
     let mut remote: BTreeMap<String, Entry> = client
         .call(&GetManifest {})?

@@ -1,6 +1,7 @@
 //! `foer`: write a blog from a folder and a terminal.
 //!
-//!   foer init --url https://foer.example.com    scaffold a folder, save the server and key
+//!   foer auth login --url <server> --key <key>  log this machine in, once
+//!   foer init                                   scaffold a folder
 //!   foer sync                                   two-way sync of files and assets
 //!   foer watch                                  sync whenever something changes
 //!   foer mcp                                    the same verbs as MCP tools, over stdio
@@ -11,6 +12,7 @@
 //! over `call`: the server's procedures are the whole API.
 
 mod client;
+mod context;
 mod mcp;
 mod scaffold;
 mod sync;
@@ -22,10 +24,10 @@ use std::process::ExitCode;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use client::Client;
+use context::{Context as Ctx, Login};
 
 #[derive(Parser)]
 #[command(name = "foer", version, about = "A blog you write in a folder")]
@@ -34,19 +36,16 @@ struct Cli {
     /// a `.foer/`, else the current one.
     #[arg(long, global = true)]
     dir: Option<PathBuf>,
-    /// Server URL. Overrides `.foer/config.toml`.
-    #[arg(long, global = true, env = "FOER_URL")]
-    url: Option<String>,
-    /// API key. Overrides `.foer/config.toml`.
-    #[arg(long, global = true, env = "FOER_API_KEY", hide_env_values = true)]
-    key: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Set up a folder: a sample post, and where the server is
+    /// The server this machine is logged in to
+    #[command(subcommand)]
+    Auth(Auth),
+    /// Set up a folder: a `.gitignore` and a sample post
     Init {
         /// Do not write the sample blog post
         #[arg(long)]
@@ -89,41 +88,21 @@ enum Command {
     Search { query: Vec<String> },
 }
 
-#[derive(Default, Serialize, Deserialize)]
-struct Config {
-    url: Option<String>,
-    key: Option<String>,
-}
-
-impl Config {
-    fn path(root: &Path) -> PathBuf {
-        root.join(".foer").join("config.toml")
-    }
-
-    fn load(root: &Path) -> Result<Self> {
-        match fs::read_to_string(Self::path(root)) {
-            Ok(text) => toml::from_str(&text).context("`.foer/config.toml` is not valid"),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    /// Saved readable by the owner only: it holds an API key.
-    fn save(&self, root: &Path) -> Result<()> {
-        let path = Self::path(root);
-        fs::create_dir_all(path.parent().unwrap_or(root))?;
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        options
-            .open(&path)?
-            .write_all(toml::to_string(self)?.as_bytes())?;
-        Ok(())
-    }
+#[derive(Subcommand)]
+enum Auth {
+    /// Log this machine in to a server: foer auth login --url <server> --key <api key>
+    Login {
+        /// The server, e.g. https://foer.example.com
+        #[arg(long, env = "FOER_URL")]
+        url: String,
+        /// An API key of that server
+        #[arg(long, env = "FOER_API_KEY", hide_env_values = true)]
+        key: String,
+    },
+    /// Who the key is, which workspace it reaches, and where it is kept
+    Whoami,
+    /// Forget the server and key
+    Logout,
 }
 
 /// The nearest folder at or above the current one that has a `.foer/`.
@@ -133,16 +112,8 @@ fn find_root() -> Result<PathBuf> {
     Ok(found.unwrap_or(&start).to_path_buf())
 }
 
-fn init(root: &Path, cli: &Cli, bare: bool) -> Result<String> {
-    fs::create_dir_all(root)?;
-    let mut config = Config::load(root)?;
-    if cli.url.is_some() {
-        config.url.clone_from(&cli.url);
-    }
-    if cli.key.is_some() {
-        config.key.clone_from(&cli.key);
-    }
-    config.save(root)?;
+fn init(root: &Path, bare: bool) -> Result<String> {
+    fs::create_dir_all(root.join(".foer"))?;
 
     let mut written = Vec::new();
     // Never overwrite: `init` is safe to run again in a folder in use.
@@ -171,11 +142,35 @@ fn init(root: &Path, cli: &Cli, bare: bool) -> Result<String> {
         out.push_str(&format!("  wrote {path}\n"));
     }
     out.push_str(&format!("Workspace folder ready at {}.\n", root.display()));
-    match (&config.url, &config.key) {
-        (Some(url), Some(_)) => out.push_str(&format!("Server: {url}. Next: `foer sync`.\n")),
-        _ => out.push_str("No server yet: rerun with `--url <server> --key <api key>`.\n"),
+    match Login::load(&context::paths::home_dir()?)? {
+        Some(login) => out.push_str(&format!("Server: {}. Next: `foer sync`.\n", login.url)),
+        None => out.push_str(
+            "Not logged in yet: `foer auth login --url <server> --key <api key>`, then `foer sync`.\n",
+        ),
     }
     Ok(out)
+}
+
+/// Checks the key against the server before saving it: a typo should fail
+/// here, not on the next command.
+fn login(url: &str, key: &str) -> Result<String> {
+    let url = url.trim_end_matches('/');
+    let who = Client::new(url, key)?
+        .call(&foer_api::auth::WhoAmI {})
+        .with_context(|| format!("could not log in to {url}"))?;
+    let home = context::paths::home_dir()?;
+    Login {
+        url: url.to_string(),
+        key: key.to_string(),
+    }
+    .save(&home)?;
+    Ok(format!(
+        "logged in to {url}: workspace {} ({}), key {}\nsaved in {}\n",
+        who.workspace.name,
+        who.workspace.slug,
+        who.key_name,
+        context::paths::config_file(&home).display()
+    ))
 }
 
 fn print_json(value: &Value) -> Result<String> {
@@ -227,40 +222,43 @@ fn run(cli: Cli) -> Result<String> {
         Some(dir) => dir.clone(),
         None => find_root()?,
     };
-    if let Command::Init { bare } = &cli.command {
-        return init(&root, &cli, *bare);
+    match &cli.command {
+        Command::Init { bare } => return init(&root, *bare),
+        Command::Auth(Auth::Login { url, key }) => return login(url, key),
+        Command::Auth(Auth::Logout) => {
+            let home = context::paths::home_dir()?;
+            return Ok(if Login::forget(&home)? {
+                format!("forgot the login in {}\n", home.display())
+            } else {
+                "nobody was logged in\n".to_string()
+            });
+        }
+        _ => {}
     }
 
-    let config = Config::load(&root)?;
-    let url = cli
-        .url
-        .clone()
-        .or(config.url)
-        .context("no server URL: run `foer init --url <server> --key <api key>`")?;
-    let key = cli
-        .key
-        .clone()
-        .or(config.key)
-        .context("no API key: run `foer init --key <api key>` or set FOER_API_KEY")?;
-    let client = Client::new(&url, &key)?;
+    let ctx = Ctx::build()?;
+    let (client, url) = (&ctx.client, &ctx.url);
 
     match cli.command {
-        Command::Init { .. } => unreachable!("handled above"),
+        Command::Init { .. } | Command::Auth(Auth::Login { .. } | Auth::Logout) => {
+            unreachable!("handled above")
+        }
         Command::Sync { prefer } => {
-            let report = sync::run(&client, &root, prefer)?;
+            let report = sync::run(client, &root, prefer)?;
             if !report.failed.is_empty() {
                 bail!("{report}");
             }
             Ok(report.to_string())
         }
         Command::Watch { interval } => {
-            watch(&client, &root, interval)?;
+            watch(client, &root, interval)?;
             Ok(String::new())
         }
-        Command::Status => {
+        Command::Status | Command::Auth(Auth::Whoami) => {
             let who = client.call(&foer_api::auth::WhoAmI {})?;
             Ok(format!(
-                "server     {url}\nworkspace  {} ({})\nsite       {}\nkey        {} [{}]\nsite key   {}\n",
+                "server     {url}\nlogin      {}\nworkspace  {} ({})\nsite       {}\nkey        {} [{}]\nsite key   {}\n",
+                context::paths::config_file(&ctx.home).display(),
                 who.workspace.name,
                 who.workspace.slug,
                 who.workspace.public_url,
@@ -296,7 +294,7 @@ fn run(cli: Cli) -> Result<String> {
             print_json(&client.call_raw(&method, params)?)
         }
         Command::Publish { path } => {
-            sync_or_fail(&client, &root)?;
+            sync_or_fail(client, &root)?;
             let file = client.call(&foer_api::publish::Publish { path })?;
             Ok(format!(
                 "{} is {}{}\n",
@@ -306,7 +304,7 @@ fn run(cli: Cli) -> Result<String> {
             ))
         }
         Command::Render { path, html } => {
-            sync_or_fail(&client, &root)?;
+            sync_or_fail(client, &root)?;
             let rendered = client.call(&foer_api::files::RenderFile { path })?;
             Ok(if html {
                 rendered.html
@@ -315,7 +313,7 @@ fn run(cli: Cli) -> Result<String> {
             })
         }
         Command::Mcp => {
-            mcp::serve(&client, &root)?;
+            mcp::serve(client, &root)?;
             Ok(String::new())
         }
         Command::Search { query } => {

@@ -19,6 +19,7 @@ hex = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 clap = { version = "4", features = ["derive", "env"] }
 toml = "0.8"
+dirs = "6"
 walkdir = "2"
 chrono = { workspace = true }
 pulldown-cmark = { version = "0.13", default-features = false }
