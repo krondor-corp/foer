@@ -1,0 +1,62 @@
+# Builds the server image (Dockerfile) and publishes it to
+# ghcr.io/krondor-corp/foer-app.
+#
+# Tags: `latest` on main, the version on `foer-v*` release tags, and the
+# commit sha always. This workflow only publishes; nothing deploys from it.
+#
+# The first push creates the package as private: make
+# ghcr.io/krondor-corp/foer-app public once, in the GitHub package settings.
+
+name: App Image
+
+on:
+  push:
+    branches: [main]
+    # Docs and examples don't change the server. Path filters don't apply
+    # to tag pushes, so foer-v* always builds.
+    paths-ignore:
+      - "examples/**"
+      - "**.md"
+    tags: ["foer-v*"]
+  workflow_dispatch:
+
+jobs:
+  image:
+    name: foer-app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/foer-app
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=match,pattern=foer-v(.*),group=1
+            type=sha
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          # Kamal refuses to run an image without a `service` label that
+          # matches its service name.
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            service=foer
+          cache-from: type=gha,scope=foer-app
+          cache-to: type=gha,scope=foer-app,mode=max

@@ -63,7 +63,7 @@ target/debug/foer --dir .dev/blog publish drafts/not-yet.blog.md
 The dev API key is `foer_sk_dev_local_only`. For a folder of your own:
 
 ```bash
-cargo install --path crates/cli
+cargo install --path crates/cli   # or the released binary: see "Install" below
 foer init --url http://localhost:45050 --key foer_sk_dev_local_only
 foer sync
 foer publish blog/hello-world.blog.md
@@ -71,6 +71,41 @@ foer publish blog/hello-world.blog.md
 
 `foer watch` syncs as you save. `foer methods` lists every procedure the
 server has and `foer call <method> '<json>'` calls one.
+
+## Install
+
+The CLI, from the latest release, into `~/.local/bin`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/krondor-corp/foer/main/install.sh | sh
+```
+
+The server is the image `ghcr.io/krondor-corp/foer-app` (`latest` follows
+`main`, `sha-<commit>` and release versions are pinned). It needs Postgres
+and somewhere to keep assets: see "Configuration". With no
+`BOOTSTRAP_API_KEY`, its first start makes an admin key and logs it once.
+
+## Releases
+
+One train, run by [release-plz](https://release-plz.dev) (`release-plz.toml`,
+`.github/workflows/release-plz.yml`). Commits are
+[conventional](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
+`feat!:` ...), and they decide the version.
+
+```
+merge to main ──► release-plz refreshes the standing release PR
+                  (version bump + changelog, nothing released)
+
+merge that PR ──► release-plz tags foer-v<version>
+                        │
+                        ├─► release-cli.yml   CLI binaries + GitHub Release
+                        └─► images.yml        ghcr.io/krondor-corp/foer-app:<version>
+```
+
+`foer-cli` and `foer-api` share a version. `foer-app` is never versioned:
+its image is published as `latest` and `sha-<commit>` on every push to
+`main`. The workflows need a `RELEASE_PAT` repository secret: a tag pushed
+with the default token starts no other workflow.
 
 ## For agents
 

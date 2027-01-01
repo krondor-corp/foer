@@ -59,5 +59,7 @@ crates/cli   `foer`: init, sync, watch, publish, render, search, call, and `mcp`
 - Public routes authorize by Host or publishable key only, and never return workspace data beyond published
   content.
 - No `println!`/`dbg!`/`unwrap()` on production paths; errors are `crate::error::Error`.
+- Commits are conventional (`feat:`, `fix:`, `docs:`, `chore:`, `feat!:` for breaking): release-plz reads them
+  to version the CLI. Merging its release PR is the release (README, "Releases"). Never tag by hand.
 - Tests read as stories (see `crates/app/tests/flow.rs`): real router, real Postgres, `Jobs::manual()`,
   `Storage::memory()`.

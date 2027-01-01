@@ -1,0 +1,6 @@
+target/
+.git/
+.dev/
+examples/
+renderer/
+node_modules/
