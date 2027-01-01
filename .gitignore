@@ -3,3 +3,5 @@ node_modules/
 .env
 .foer/
 .DS_Store
+.dev/
+.obsidian/

@@ -6,14 +6,20 @@ edit files there, and the `foer` CLI syncs and publishes them through the server
 ## Commands
 
 ```bash
+make dev        # services, server and worker on :45050, and examples/blog copied to .dev/blog, synced, published, watched
+make clean      # removes the dev containers, their volumes and .dev: the next `make dev` starts from nothing
 make services   # Postgres :45001, S3/RustFS :45002, via podman
-make dev        # services + server and worker on :45050
 make check      # fmt --check, clippy -D warnings, tests (story tests need `make services`)
 make test       # tests only
-bin/services psql    # psql in the dev database;  bin/services reset  drops it
+bin/services psql    # psql in the dev database;  bin/services reset  drops it, and .dev with it
 ```
 
 Dev API key: `foer_sk_dev_local_only`. Port band 45000-45099 (`bin/config`).
+
+`.mcp.json` gives a Claude Code session in this repo the `foer-dev` MCP server: `foer mcp` over stdio on
+`.dev/blog`, built from this checkout. It needs `make dev` running. Edit posts as files in `.dev/blog`, and use
+its tools (`sync`, `publish`, `render`, ...) to try a change the way an agent would. After changing the CLI,
+rebuild (`cargo build -p foer-cli`) and reconnect it with `/mcp`.
 
 ## Layout
 

@@ -47,11 +47,20 @@ Not here yet: email, contacts, landing pages, social posts, analytics.
 Needs Rust and podman (or `CONTAINER=docker`).
 
 ```bash
-make services   # Postgres on :45001, S3 (RustFS) on :45002
-make dev        # server and worker on :45050
+make dev     # everything: Postgres, S3, the server on :45050, and a folder of example posts
+make clean   # back to nothing: the containers, their data and the folder
 ```
 
-The dev API key is `foer_sk_dev_local_only`. Then, in any folder:
+`make dev` copies `examples/blog` to `.dev/blog`, syncs it, publishes the
+posts under `blog/` and keeps watching the folder. Open
+http://localhost:45050/blog, then edit a post in `.dev/blog`: it syncs as
+you save, and goes live when you publish it.
+
+```bash
+target/debug/foer --dir .dev/blog publish drafts/not-yet.blog.md
+```
+
+The dev API key is `foer_sk_dev_local_only`. For a folder of your own:
 
 ```bash
 cargo install --path crates/cli
@@ -73,6 +82,10 @@ the rest: `sync`, `status`, `list_posts`, `publish`, `schedule`,
 ```json
 { "mcpServers": { "foer": { "command": "foer", "args": ["mcp", "--dir", "/path/to/folder"] } } }
 ```
+
+In this repository `.mcp.json` already does that for the dev folder: a
+Claude Code session started here gets `foer-dev`, the checkout's own build
+on `.dev/blog`, once `make dev` is running.
 
 An agent with a shell can run the `foer` commands instead. There is no
 remote MCP endpoint.

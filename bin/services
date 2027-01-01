@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Local Postgres and S3 (RustFS, MinIO-compatible) in containers.
-#   bin/services up | down | status | psql [args] | reset
+#   bin/services up | down | status | psql [args] | reset | clean
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source bin/config
 
-running() { "$CONTAINER" ps --format '{{.Names}}' | grep -qx "$1"; }
-exists() { "$CONTAINER" ps -a --format '{{.Names}}' | grep -qx "$1"; }
+# Asked of the container itself, not grepped from a list: `grep -q` closes
+# the pipe early, and under pipefail that sometimes reads as "not there".
+running() { [ "$("$CONTAINER" inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+exists() { "$CONTAINER" container inspect "$1" >/dev/null 2>&1; }
 start() {
   local name="$1"; shift
   if running "$name"; then return; fi
@@ -57,8 +59,24 @@ case "${1:-}" in
   status) status ;;
   psql) shift; exec "$CONTAINER" exec -i "$PG_CONTAINER" psql -U foer -d foer "$@" ;;
   reset)
-    # Drops the dev database and its jobs. Containers and assets stay.
+    # Drops the dev database and its jobs. Containers and assets stay. The
+    # dev folder goes too: its sync state describes the database that is
+    # gone, and a sync against an empty one would delete its posts.
     "$CONTAINER" exec -i "$PG_CONTAINER" psql -U foer -d postgres -c 'DROP DATABASE IF EXISTS foer WITH (FORCE)' -c 'CREATE DATABASE foer'
+    rm -rf .dev
     ;;
-  *) echo "usage: bin/services up|down|status|psql|reset" >&2; exit 2 ;;
+  clean)
+    # Back to nothing: the containers, their data, and the dev folder.
+    # The next `make dev` starts from examples/blog again.
+    for name in "$PG_CONTAINER" "$S3_CONTAINER"; do
+      if exists "$name"; then "$CONTAINER" rm -f "$name" >/dev/null && echo "removed $name"; fi
+    done
+    for volume in foer-pg foer-s3; do
+      if "$CONTAINER" volume inspect "$volume" >/dev/null 2>&1; then
+        "$CONTAINER" volume rm "$volume" >/dev/null && echo "removed volume $volume"
+      fi
+    done
+    rm -rf .dev && echo "removed .dev"
+    ;;
+  *) echo "usage: bin/services up|down|status|psql|reset|clean" >&2; exit 2 ;;
 esac

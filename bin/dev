@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Runs foer for development: the services, the server, and a folder of
+# example posts to work in.
+#
+# The folder is .dev/blog, a copy of examples/blog. The first run syncs it
+# and publishes the posts under blog/. Every run then watches it, so saving
+# a file there sends it to the server. Ctrl-C stops everything but the
+# services. `make clean` takes it all back to nothing.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source bin/config
+
+folder=.dev/blog
+seeded=.dev/seeded
+
+if curl -sf "${PUBLIC_URL}/healthz" >/dev/null 2>&1; then
+  echo "something already answers on ${PUBLIC_URL}: stop it first" >&2
+  exit 1
+fi
+
+bin/services up
+cargo build -p foer-app -p foer-cli
+bin_dir="${CARGO_TARGET_DIR:-target}/debug"
+foer() { "$bin_dir/foer" --dir "$folder" "$@"; }
+
+seed_and_watch() {
+  for _ in $(seq 1 120); do
+    if curl -sf "${PUBLIC_URL}/healthz" >/dev/null 2>&1; then break; fi
+    sleep 0.5
+  done
+  if [ ! -e "$seeded" ]; then
+    mkdir -p .dev
+    [ -d "$folder" ] || cp -R examples/blog "$folder"
+    foer init --bare --url "$PUBLIC_URL" --key "$BOOTSTRAP_API_KEY" >/dev/null
+    foer sync
+    (cd "$folder" && find blog -name '*.blog.md' | sort) | while read -r post; do
+      foer publish "$post"
+    done
+    touch "$seeded"
+  fi
+  cat <<BANNER
+
+  blog     ${PUBLIC_URL}/blog
+  folder   ${folder}   edit the posts here: they sync as you save
+  publish  ${bin_dir}/foer --dir ${folder} publish <path>
+  key      ${BOOTSTRAP_API_KEY}
+  mcp      foer-dev (.mcp.json): the same folder, for a Claude Code session in this repo
+
+BANNER
+  exec "$bin_dir/foer" --dir "$folder" watch
+}
+
+seed_and_watch &
+watcher=$!
+trap 'kill "$watcher" 2>/dev/null || true' EXIT
+"$bin_dir/foer-app"
