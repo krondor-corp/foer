@@ -7,6 +7,7 @@
 //!   foer mcp                                    the same verbs as MCP tools, over stdio
 //!   foer call <method> '<json>'                 call any procedure
 //!   foer methods                                list them
+//!   foer update                                 replace this binary with the newest release
 //!
 //! Every other command (publish, render, search, status) is a thin wrapper
 //! over `call`: the server's procedures are the whole API.
@@ -16,6 +17,7 @@ mod context;
 mod mcp;
 mod scaffold;
 mod sync;
+mod update;
 
 use std::fs;
 use std::io::Write;
@@ -86,6 +88,12 @@ enum Command {
     Mcp,
     /// Search everything
     Search { query: Vec<String> },
+    /// Replace this binary with the newest release
+    Update {
+        /// Say whether there is a newer release, and change nothing
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -225,6 +233,7 @@ fn run(cli: Cli) -> Result<String> {
     match &cli.command {
         Command::Init { bare } => return init(&root, *bare),
         Command::Auth(Auth::Login { url, key }) => return login(url, key),
+        Command::Update { check } => return update::run(*check),
         Command::Auth(Auth::Logout) => {
             let home = context::paths::home_dir()?;
             return Ok(if Login::forget(&home)? {
@@ -240,7 +249,9 @@ fn run(cli: Cli) -> Result<String> {
     let (client, url) = (&ctx.client, &ctx.url);
 
     match cli.command {
-        Command::Init { .. } | Command::Auth(Auth::Login { .. } | Auth::Logout) => {
+        Command::Init { .. }
+        | Command::Update { .. }
+        | Command::Auth(Auth::Login { .. } | Auth::Logout) => {
             unreachable!("handled above")
         }
         Command::Sync { prefer } => {

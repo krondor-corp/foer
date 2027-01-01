@@ -87,6 +87,9 @@ The CLI, from the latest release, into `~/.local/bin`:
 curl -fsSL https://raw.githubusercontent.com/krondor-corp/foer/main/install.sh | sh
 ```
 
+`foer update` replaces it with the newest release, and `foer update
+--check` only says whether there is one.
+
 The server is the image `ghcr.io/krondor-corp/foer-app` (`latest` follows
 `main`, `sha-<commit>` and release versions are pinned). It needs Postgres
 and somewhere to keep assets: see "Configuration". With no

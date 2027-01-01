@@ -31,7 +31,7 @@ crates/app   server. Subject modules own models + SQL + rules; `server/` is the 
   assets.rs    asset paths → blobs by sha256 + image variants     jobs.rs   the one apalis queue and its handlers
   server/procedures/   one `impl Procedure for <Input>` per method, grouped by subject; `registry()` lists them
   server/rpc.rs        the transport over the registry    server/public/  unauthenticated routes
-crates/cli   `foer`: auth, init, sync, watch, publish, render, search, call, and `mcp` (stdio MCP server, mcp.rs)
+crates/cli   `foer`: auth, init, sync, watch, publish, render, search, call, update, and `mcp` (stdio MCP server, mcp.rs)
   context/     the machine's home (`$FOER_HOME`, else `~/.config/foer`, `debug/` under it for a debug build) and
                the one login kept there; `Context::build()` is what a command that talks to the server gets
 ```
